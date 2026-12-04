@@ -21,6 +21,8 @@ const Factory kFactory[] = {
     { "Pulsation club", { { "length", 1.0f }, { "fxPulse", 1.0f }, { "pulseRate", 3.0f }, { "pulseDepth", 0.9f }, { "fxSweep", 1.0f }, { "fxDrive", 1.0f } } },
     { "Aspiration courte", { { "length", 1.0f }, { "size", 0.3f }, { "curve", 0.7f }, { "source", 0.3f } } },
     { "Sombre", { { "damp", 0.9f }, { "highcut", 4000.0f }, { "fxDrive", 1.0f }, { "lowcut", 60.0f } } },
+    { "Voix", { { "mode", 0.0f }, { "deess", 0.85f }, { "damp", 0.5f }, { "highcut", 12000.0f }, { "lowcut", 150.0f }, { "source", 0.8f } } },
+    { "Instrument", { { "mode", 1.0f }, { "size", 0.7f }, { "damp", 0.3f }, { "highcut", 18000.0f }, { "lowcut", 80.0f }, { "source", 1.5f }, { "curve", 0.3f } } },
 };
 const int kNumFactory = (int) (sizeof (kFactory) / sizeof (kFactory[0]));
 }
@@ -53,6 +55,7 @@ AudioProcessorValueTreeState::ParameterLayout RessacProcessor::createLayout()
     l.add (std::make_unique<B> (ParameterID { "fxDrive", 1 }, "Saturation", false));
     l.add (std::make_unique<C> (ParameterID { "pulseRate", 1 }, "Vitesse pulsation", StringArray { "1/4", "1/8", "1/8T", "1/16", "1/32" }, 1));
     l.add (std::make_unique<P> (ParameterID { "pulseDepth", 1 }, "Profondeur pulsation", NormalisableRange<float> (0.0f, 1.0f), 0.85f));
+    l.add (std::make_unique<C> (ParameterID { "mode", 1 }, "Mode", StringArray { "Voix", "Instrument" }, 0));
     return l;
 }
 
@@ -258,7 +261,7 @@ ressac::Params RessacProcessor::snapshotParams (double rate, double bpm) const
     p.sourceSeconds = raw ("source");
     p.size          = raw ("size");
     p.damping       = raw ("damp");
-    p.deEss         = raw ("deess");
+    p.deEss         = (int) raw ("mode") == 1 ? 0.0f : raw ("deess");   // Instrument : pas de dé-esseur
     p.curve         = raw ("curve");
     p.tailSeconds   = raw ("tail");
     p.lowCutHz      = raw ("lowcut");
