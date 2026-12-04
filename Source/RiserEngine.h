@@ -29,6 +29,7 @@ struct Params
     bool fxPitch        = false;
     bool fxDrive        = false;
     float pulseHz       = 8.0f;
+    float pulseDepth    = 0.85f;   // 0..1, intensité de la pulsation
 };
 
 struct Stereo
@@ -329,7 +330,7 @@ inline Stereo render (const Stereo& source, const Params& p, const std::function
                 if (p.fxPulse)
                 {
                     const double t = ((double) i - (double) nR) / sr;
-                    g *= 1.0f - 0.85f * (float) (0.5 + 0.5 * std::cos (2.0 * kPi * p.pulseHz * t + kPi));
+                    g *= 1.0f - std::clamp (p.pulseDepth, 0.0f, 1.0f) * (float) (0.5 + 0.5 * std::cos (2.0 * kPi * p.pulseHz * t + kPi));
                 }
             }
             if (i < fi) g *= (float) i / (float) fi;
