@@ -6,7 +6,7 @@ using namespace juce;
 namespace
 {
 const float kLengthBeats[] = { 1.0f, 2.0f, 4.0f, 8.0f, 16.0f };   // dernier choix = libre
-const float kPulsePerBeat[] = { 1.0f, 2.0f, 3.0f, 4.0f };
+const float kPulsePerBeat[] = { 1.0f, 2.0f, 3.0f, 4.0f, 8.0f };   // 1/4, 1/8, 1/8T, 1/16, 1/32
 const double kCaptureSeconds = 6.0;
 
 struct Factory { const char* name; std::vector<std::pair<const char*, float>> values; };
@@ -18,7 +18,7 @@ const Factory kFactory[] = {
     { "Montee epique",
       { { "length", 3.0f }, { "size", 0.9f }, { "fxSweep", 1.0f }, { "fxPitch", 1.0f }, { "width", 1.6f } } },
     { "Shimmer", { { "fxShimmer", 1.0f }, { "size", 0.85f }, { "damp", 0.15f }, { "lowcut", 300.0f }, { "width", 1.8f } } },
-    { "Pulsation club", { { "length", 3.0f }, { "fxPulse", 1.0f }, { "pulseRate", 3.0f }, { "fxSweep", 1.0f }, { "fxDrive", 1.0f } } },
+    { "Pulsation club", { { "length", 1.0f }, { "fxPulse", 1.0f }, { "pulseRate", 3.0f }, { "pulseDepth", 0.9f }, { "fxSweep", 1.0f }, { "fxDrive", 1.0f } } },
     { "Aspiration courte", { { "length", 1.0f }, { "size", 0.3f }, { "curve", 0.7f }, { "source", 0.3f } } },
     { "Sombre", { { "damp", 0.9f }, { "highcut", 4000.0f }, { "fxDrive", 1.0f }, { "lowcut", 60.0f } } },
 };
@@ -51,7 +51,8 @@ AudioProcessorValueTreeState::ParameterLayout RessacProcessor::createLayout()
     l.add (std::make_unique<B> (ParameterID { "fxPulse", 1 }, "Pulsation", false));
     l.add (std::make_unique<B> (ParameterID { "fxPitch", 1 }, "Montee de ton", false));
     l.add (std::make_unique<B> (ParameterID { "fxDrive", 1 }, "Saturation", false));
-    l.add (std::make_unique<C> (ParameterID { "pulseRate", 1 }, "Vitesse pulsation", StringArray { "1/4", "1/8", "1/8T", "1/16" }, 1));
+    l.add (std::make_unique<C> (ParameterID { "pulseRate", 1 }, "Vitesse pulsation", StringArray { "1/4", "1/8", "1/8T", "1/16", "1/32" }, 1));
+    l.add (std::make_unique<P> (ParameterID { "pulseDepth", 1 }, "Profondeur pulsation", NormalisableRange<float> (0.0f, 1.0f), 0.85f));
     return l;
 }
 
@@ -146,17 +147,18 @@ void RessacProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     if (pp >= 0)
     {
         SpinLock::ScopedTryLockType lock (previewLock);
-        if (lock.isLocked() && preview.getNumChannels() == 2)
+        const auto& pb = previewDry.load() ? previewSource : preview;
+        if (lock.isLocked() && pb.getNumChannels() == 2)
         {
-            const int todo = jmin (n, preview.getNumSamples() - pp);
+            const int todo = jmin (n, pb.getNumSamples() - pp);
             if (todo > 0)
                 for (int ch = 0; ch < chs; ++ch)
-                    buffer.addFrom (ch, 0, preview, jmin (ch, 1), pp, todo, chs == 1 ? 0.5f : 1.0f);
+                    buffer.addFrom (ch, 0, pb, jmin (ch, 1), pp, todo, chs == 1 ? 0.5f : 1.0f);
             if (chs == 1 && todo > 0)
-                buffer.addFrom (0, 0, preview, 1, pp, todo, 0.5f);
+                buffer.addFrom (0, 0, pb, 1, pp, todo, 0.5f);
 
             const int next = pp + jmax (0, todo);
-            previewPos.compare_exchange_strong (pp, next >= preview.getNumSamples() ? -1 : next);
+            previewPos.compare_exchange_strong (pp, next >= pb.getNumSamples() ? -1 : next);
         }
     }
 }
@@ -242,7 +244,8 @@ String RessacProcessor::loadFile (const File& file)
 //==============================================================================
 double RessacProcessor::getRiserSeconds (double bpm) const
 {
-    const int choice = (int) raw ("length");
+    int choice = (int) raw ("length");
+    if (raw ("fxPulse") > 0.5f) choice = 1;          // pulsation : durée verrouillée à 1/2 mesure (2 temps)
     if (choice >= 5) return raw ("free");
     return jlimit (0.1, 60.0, (double) kLengthBeats[jlimit (0, 4, choice)] * 60.0 / jmax (20.0, bpm));
 }
@@ -268,7 +271,8 @@ ressac::Params RessacProcessor::snapshotParams (double rate, double bpm) const
     p.fxPulse       = raw ("fxPulse") > 0.5f;
     p.fxPitch       = raw ("fxPitch") > 0.5f;
     p.fxDrive       = raw ("fxDrive") > 0.5f;
-    p.pulseHz       = (float) (bpm / 60.0) * kPulsePerBeat[jlimit (0, 3, (int) raw ("pulseRate"))];
+    p.pulseHz       = (float) (bpm / 60.0) * kPulsePerBeat[jlimit (0, 4, (int) raw ("pulseRate"))];
+    p.pulseDepth    = raw ("pulseDepth");
     return p;
 }
 
@@ -316,6 +320,11 @@ void RessacProcessor::run()
         const int fade = jmin (srcKeep, (int) (0.05 * rate));
         if (fade > 0) pv.applyGainRamp (pv.getNumSamples() - fade, fade, 1.0f, 0.0f);
 
+        AudioBuffer<float> dry (2, srcKeep);       // « Avant » : la source seule, sans effet
+        dry.copyFrom (0, 0, src.l.data(), srcKeep);
+        dry.copyFrom (1, 0, src.r.data(), srcKeep);
+        if (fade > 0) dry.applyGainRamp (srcKeep - fade, fade, 1.0f, 0.0f);
+
         AudioBuffer<float> pvCopy (pv);
         {
             const ScopedLock sl (resultLock);
@@ -327,6 +336,7 @@ void RessacProcessor::run()
         {
             const SpinLock::ScopedLockType sl (previewLock);
             std::swap (preview, pv);
+            std::swap (previewSource, dry);
             previewRate = rate;
             previewPos = -1;
         }
@@ -352,8 +362,15 @@ void RessacProcessor::togglePreview()
 {
     if (previewPos.load() >= 0) { previewPos = -1; return; }
     const SpinLock::ScopedLockType sl (previewLock);
-    if (preview.getNumSamples() > 0 && std::abs (previewRate - currentRate.load()) < 1.0)
+    const auto& pb = previewDry.load() ? previewSource : preview;
+    if (pb.getNumSamples() > 0 && std::abs (previewRate - currentRate.load()) < 1.0)
         previewPos = 0;
+}
+
+void RessacProcessor::setPreviewDry (bool dry)
+{
+    if (previewDry.exchange (dry) == dry) return;
+    if (previewPos.load() >= 0) previewPos = 0;       // en cours d'écoute : on repart du début avec l'autre version
 }
 
 File RessacProcessor::getRenderFolder()
