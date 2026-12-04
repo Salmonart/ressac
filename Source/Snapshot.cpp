@@ -76,9 +76,41 @@ int main (int argc, char** argv)
     check (proc.loadFile (f).isEmpty() && proc.getSourceName().startsWith ("Ressac_"), "chargement d'un fichier audio");
     check (proc.saveUserPreset ("Essai") && proc.getPresetNames().contains ("Essai"), "prereglage utilisateur enregistre");
     proc.loadPreset (4);
-    check (proc.apvts.getRawParameterValue ("fxPulse")->load() > 0.5f && (int) proc.apvts.getRawParameterValue ("length")->load() == 3, "prereglage d'usine applique");
+    check (proc.apvts.getRawParameterValue ("fxPulse")->load() > 0.5f && (int) proc.apvts.getRawParameterValue ("length")->load() == 1, "prereglage d'usine applique");
+    check (std::abs (proc.getRiserSeconds (120.0) - 1.0) < 1.0e-6, "pulsation : duree verrouillee a 1/2 mesure (1,00 s a 120 BPM)");
+    proc.apvts.getParameter ("length")->setValueNotifyingHost (proc.apvts.getParameter ("length")->convertTo0to1 (4.0f));
+    check (std::abs (proc.getRiserSeconds (120.0) - 1.0) < 1.0e-6, "pulsation : le choix de duree est ignore");
+    proc.apvts.getParameter ("fxPulse")->setValueNotifyingHost (0.0f);
+    check (std::abs (proc.getRiserSeconds (120.0) - 8.0) < 1.0e-6, "sans pulsation : 4 mesures = 8,00 s a 120 BPM");
+    for (int i = 0; i < 40; ++i) pump (100);
+    check ((int) proc.apvts.getParameterRange ("pulseRate").end == 4, "pulsation : 5 vitesses (jusqu'au 1/32)");
+    check (proc.apvts.getParameter ("pulseDepth") != nullptr && std::abs (proc.apvts.getRawParameterValue ("pulseDepth")->load() - 0.9f) < 1.0e-4, "profondeur de pulsation reglable (0,90 via le prereglage)");
+
+    // Avant / Après : la source seule doit sortir fort des le debut, la montee demarre bas
+    proc.loadPreset (0);
+    {
+        ressac::Stereo tone; tone.resize (48000);
+        for (size_t i = 0; i < tone.size(); ++i)
+            tone.l[i] = tone.r[i] = 0.4f * (float) std::sin (MathConstants<double>::twoPi * 220.0 * (double) i / 48000.0);
+        const int before = proc.getRenderCount();
+        proc.setSource (std::move (tone), 48000.0, "Tone");
+        for (int i = 0; i < 60 && proc.getRenderCount() == before; ++i) pump (100);
+        for (int i = 0; i < 10; ++i) pump (100);
+    }
+    proc.setPreviewDry (true);
+    check (proc.isPreviewDry(), "bascule Avant active");
+    proc.togglePreview();
+    const float dryLevel = feed (0, 20, false);
+    check (dryLevel > 0.05f, "Avant : la source seule est audible des le debut");
+    proc.togglePreview();
+    proc.setPreviewDry (false);
+    proc.togglePreview();
+    const float wetLevel = feed (0, 20, false);
+    check (wetLevel < dryLevel * 0.5f, "Apres : la montee demarre bas (courbe), contrairement a la source");
+    proc.togglePreview();
     RessacProcessor::getPresetFolder().getChildFile ("Essai.ressac").deleteFile();
 
+    proc.loadPreset (4);
     MemoryBlock state; proc.getStateInformation (state);
     proc.loadPreset (0);
     proc.setStateInformation (state.getData(), (int) state.getSize());
