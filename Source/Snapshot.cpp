@@ -111,6 +111,34 @@ int main (int argc, char** argv)
     RessacProcessor::getPresetFolder().getChildFile ("Essai.ressac").deleteFile();
 
     proc.loadPreset (4);
+    // Mode Voix / Instrument : le dé-esseur n'agit qu'en mode Voix
+    {
+        auto hfShare = [&] (const char* presetName)
+        {
+            auto names = proc.getPresetNames();
+            proc.loadPreset (names.indexOf (presetName));
+            proc.apvts.getParameter ("deess")->setValueNotifyingHost (1.0f);
+            proc.apvts.getParameter ("highcut")->setValueNotifyingHost (1.0f);
+            ressac::Stereo hiss; hiss.resize (24000);
+            Random rnd (7);
+            float prev = 0;
+            for (size_t i = 0; i < hiss.size(); ++i) { const float w = rnd.nextFloat() * 2.0f - 1.0f; hiss.l[i] = hiss.r[i] = 0.4f * (w - prev); prev = w; }   // bruit sifflant
+            const int before = proc.getRenderCount();
+            proc.setSource (std::move (hiss), 48000.0, "Sss");
+            for (int i = 0; i < 60 && proc.getRenderCount() == before; ++i) pump (100);
+            for (int i = 0; i < 10; ++i) pump (100);
+            AudioBuffer<float> d; int imp = 0; double r = 0;
+            proc.getDisplay (d, imp, r);
+            double hf = 0, all = 0;
+            for (int i = 1; i < imp; ++i) { const double a = d.getSample (0, i), b = d.getSample (0, i - 1); hf += (a - b) * (a - b); all += a * a; }
+            return hf / jmax (1.0e-12, all);
+        };
+        const double voice = hfShare ("Voix"), instr = hfShare ("Instrument");
+        printf ("      part d'aigus de la montee : Voix %.3f / Instrument %.3f\n", voice, instr);
+        check ((int) proc.apvts.getRawParameterValue ("mode")->load() == 1, "preset Instrument : mode Instrument");
+        check (voice < instr * 0.5, "mode Voix : le de-esseur attenue les sifflantes (moitie moins d'aigus)");
+    }
+    proc.loadPreset (4);
     MemoryBlock state; proc.getStateInformation (state);
     proc.loadPreset (0);
     proc.setStateInformation (state.getData(), (int) state.getSize());
