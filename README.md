@@ -2,7 +2,8 @@
 
 Plugin VST3 de *reverse reverb* / riser pour Cubase (Windows 64 bits), inspiré du principe d'AtmosRiser.
 
-- Capture d'un son (ou chargement d'un fichier), réverb inversée interne, dé-esseur automatique
+- Capture d'un son (ou chargement d'un fichier), réverb inversée interne
+- Mode Voix (dé-esseur actif) ou Instrument (dé-esseur contourné), avec un préréglage pour chaque
 - Effets : balayage de filtre, shimmer, pulsation synchronisée au tempo (1/4 à 1/32, profondeur réglable, durée verrouillée à 1/2 mesure), montée de ton, saturation
 - Durée calée sur le tempo de l'hôte, préréglages d'usine et utilisateur
 - Écoute comparée Avant (source seule) / Après (montée + source)
