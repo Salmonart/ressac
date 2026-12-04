@@ -36,4 +36,12 @@ int main(){
   Stereo vow; vow.l.assign(src.l.begin()+(long)(0.3*sr),src.l.end()); vow.r=vow.l;
   Stereo va=render(vow,a), vb=render(vow,b); double d=0,e=0; for(size_t i=0;i<va.size();++i){ d+=(va.l[i]-vb.l[i])*(va.l[i]-vb.l[i]); e+=va.l[i]*va.l[i]; }
   printf("voyelle: ecart avec/sans de-esseur %.1f dB\n",10*std::log10(d/e+1e-12)); if(d/e>0.02){++fails; printf("  ECHEC\n");}
+  // profondeur de pulsation : à 0 la montée reste lisse, à 1 elle est hachée (mesure : variation d'enveloppe sur 10 ms)
+  auto chop=[&](float depth,float hz){ Params q; q.sampleRate=sr; q.riserSeconds=2; q.fxPulse=true; q.pulseDepth=depth; q.pulseHz=hz; q.curve=0; Stereo o=render(src,q);
+    size_t w=(size_t)(0.010*sr), n=o.size()/2; double acc=0; int cnt=0, prevOk=0; double prev=0;
+    for(size_t i=n/2;i+w<o.size()-w;i+=w){ double r=rms(o.l,i,i+w); if(prevOk&&r>1e-9&&prev>1e-9){ acc+=std::abs(std::log(r/prev)); ++cnt; } prev=r; prevOk=1; }
+    return acc/std::max(1,cnt); };
+  double c0=chop(0.0f,16), c5=chop(0.5f,16), c1=chop(1.0f,16), c32=chop(1.0f,32);
+  printf("pulsation : variation d'enveloppe profondeur 0=%.3f  0.5=%.3f  1=%.3f  (1/32 : %.3f)\n",c0,c5,c1,c32);
+  if(!(c0<c5 && c5<c1 && c1>5*c0 && c32>c1*0.8)){++fails; printf("  ECHEC\n");}
   printf(fails? "ECHECS: %d\n":"TOUT OK\n",fails); return fails; }
