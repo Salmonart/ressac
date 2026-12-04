@@ -215,6 +215,16 @@ RessacEditor::RessacEditor (RessacProcessor& p) : AudioProcessorEditor (&p), pro
                               });
     };
     previewButton.onClick = [this] { proc.togglePreview(); };
+    voiceButton.setButtonText ("Voix");
+    instrumentButton.setButtonText ("Instrument");
+    for (auto* b : { &voiceButton, &instrumentButton })
+    {
+        b->setRadioGroupId (1);
+        b->setClickingTogglesState (true);
+        addAndMakeVisible (b);
+    }
+    voiceButton.onClick = [this] { if (voiceButton.getToggleState()) setMode (0); };
+    instrumentButton.onClick = [this] { if (instrumentButton.getToggleState()) setMode (1); };
     abButton.setClickingTogglesState (true);
     abButton.onClick = [this] { proc.setPreviewDry (abButton.getToggleState()); };
     folderButton.setButtonText ("Dossier des rendus");
@@ -302,6 +312,16 @@ void RessacEditor::savePreset()
     }), true);
 }
 
+void RessacEditor::setMode (int index)
+{
+    if (auto* p = proc.apvts.getParameter ("mode"))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) index));
+        p->endChangeGesture();
+    }
+}
+
 void RessacEditor::setMessage (const String& m, bool isError)
 {
     message = m; messageIsError = isError; messageTicks = 150;
@@ -336,6 +356,11 @@ void RessacEditor::timerCallback()
     }
     else if (proc.isPreviewing() || wave.isMouseOverOrDragging())
         wave.repaint();
+
+    const bool instrument = (int) proc.apvts.getRawParameterValue ("mode")->load() == 1;
+    voiceButton.setToggleState (! instrument, dontSendNotification);
+    instrumentButton.setToggleState (instrument, dontSendNotification);
+    knobs[4]->slider.setEnabled (! instrument);          // le dé-esseur ne sert qu'aux voix
 
     const bool pulseOn = fxButtons[2]->getToggleState();
     if (pulseOn && lengthBox.getSelectedId() != 2)     // pulsation : durée verrouillée à 1/2 mesure
@@ -387,6 +412,10 @@ void RessacEditor::resized()
     savePresetButton.setBounds (header.removeFromRight (100));
     header.removeFromRight (8);
     presetBox.setBounds (header.removeFromRight (210));
+    auto modeArea = header.withTrimmedLeft (340);
+    voiceButton.setBounds (modeArea.removeFromLeft (90));
+    modeArea.removeFromLeft (4);
+    instrumentButton.setBounds (modeArea.removeFromLeft (110));
 
     r.removeFromTop (12);
     auto row = r.removeFromTop (32);
