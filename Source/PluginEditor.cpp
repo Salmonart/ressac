@@ -215,11 +215,13 @@ RessacEditor::RessacEditor (RessacProcessor& p) : AudioProcessorEditor (&p), pro
                               });
     };
     previewButton.onClick = [this] { proc.togglePreview(); };
+    abButton.setClickingTogglesState (true);
+    abButton.onClick = [this] { proc.setPreviewDry (abButton.getToggleState()); };
     folderButton.setButtonText ("Dossier des rendus");
     folderButton.onClick = [] { auto f = RessacProcessor::getRenderFolder(); f.createDirectory(); f.revealToUser(); };
     savePresetButton.setButtonText ("Enregistrer");
     savePresetButton.onClick = [this] { savePreset(); };
-    for (auto* b : { &captureButton, &loadButton, &previewButton, &folderButton, &savePresetButton }) addAndMakeVisible (b);
+    for (auto* b : { &captureButton, &loadButton, &previewButton, &abButton, &folderButton, &savePresetButton }) addAndMakeVisible (b);
 
     presetBox.setTextWhenNothingSelected (fr ("Préréglages"));
     presetBox.onChange = [this] { if (presetBox.getSelectedId() > 0) proc.loadPreset (presetBox.getSelectedId() - 1); };
@@ -228,7 +230,7 @@ RessacEditor::RessacEditor (RessacProcessor& p) : AudioProcessorEditor (&p), pro
 
     lengthBox.addItemList ({ "1 temps", "2 temps", "1 mesure", "2 mesures", "4 mesures", "Libre" }, 1);
     lengthAttachment = std::make_unique<APVTS::ComboBoxAttachment> (proc.apvts, "length", lengthBox);
-    pulseBox.addItemList ({ "1/4", "1/8", "1/8T", "1/16" }, 1);
+    pulseBox.addItemList ({ "1/4", "1/8", "1/8T", "1/16", "1/32" }, 1);
     pulseAttachment = std::make_unique<APVTS::ComboBoxAttachment> (proc.apvts, "pulseRate", pulseBox);
     addAndMakeVisible (lengthBox);
     addAndMakeVisible (pulseBox);
@@ -253,6 +255,7 @@ RessacEditor::RessacEditor (RessacProcessor& p) : AudioProcessorEditor (&p), pro
     addKnob ("lowcut",  "Coupe-bas",        hertz);
     addKnob ("highcut", "Coupe-haut",       hertz);
     addKnob ("width",   "Largeur",          percent200);
+    addKnob ("pulseDepth", "Profondeur",    percent);
     addKnob ("gain",    "Gain",             decibels);
 
     const String fxNames[] = { "Balayage", "Shimmer", "Pulsation", fr ("Montée de ton"), "Saturation", "Normaliser" };
@@ -334,8 +337,14 @@ void RessacEditor::timerCallback()
     else if (proc.isPreviewing() || wave.isMouseOverOrDragging())
         wave.repaint();
 
-    knobs[0]->slider.setEnabled (lengthBox.getSelectedId() == 6);
-    pulseBox.setEnabled (fxButtons[2]->getToggleState());
+    const bool pulseOn = fxButtons[2]->getToggleState();
+    if (pulseOn && lengthBox.getSelectedId() != 2)     // pulsation : durée verrouillée à 1/2 mesure
+        lengthBox.setSelectedId (2, sendNotificationSync);
+    lengthBox.setEnabled (! pulseOn);
+    knobs[0]->slider.setEnabled (! pulseOn && lengthBox.getSelectedId() == 6);
+    pulseBox.setEnabled (pulseOn);
+    knobs[10]->slider.setEnabled (pulseOn);
+    abButton.setButtonText (abButton.getToggleState() ? fr ("Avant : original") : fr ("Après : effet"));
 
     if (messageTicks > 0 && --messageTicks == 0) message.clear();
     if (message.isNotEmpty())
@@ -386,6 +395,8 @@ void RessacEditor::resized()
     loadButton.setBounds (row.removeFromLeft (100));
     row.removeFromLeft (8);
     previewButton.setBounds (row.removeFromLeft (100));
+    row.removeFromLeft (8);
+    abButton.setBounds (row.removeFromLeft (140));
     row.removeFromLeft (12);
     statusLabel.setBounds (row);
 
