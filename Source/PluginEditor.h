@@ -80,7 +80,7 @@ private:
     RessacLook lookAndFeel;
     WaveView wave;
 
-    juce::TextButton captureButton, loadButton, previewButton, savePresetButton, folderButton;
+    juce::TextButton captureButton, loadButton, previewButton, abButton, savePresetButton, folderButton;
     juce::ComboBox presetBox, lengthBox, pulseBox;
     juce::Label statusLabel, lengthLabel, fxLabel;
     juce::OwnedArray<Knob> knobs;
