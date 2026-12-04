@@ -56,6 +56,8 @@ public:
 
     // Écoute
     void togglePreview();
+    void setPreviewDry (bool dry);                   // false = effet (Après), true = source seule (Avant)
+    bool isPreviewDry() const { return previewDry.load(); }
     bool isPreviewing() const { return previewPos.load() >= 0; }
     int getPreviewPosition() const { return previewPos.load(); }
 
@@ -100,7 +102,8 @@ private:
 
     // Écoute (lue par le fil audio)
     juce::SpinLock previewLock;
-    juce::AudioBuffer<float> preview;
+    juce::AudioBuffer<float> preview, previewSource;
+    std::atomic<bool> previewDry { false };
     double previewRate = 0.0;
     std::atomic<int> previewPos { -1 };
 
