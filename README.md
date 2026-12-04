@@ -12,7 +12,7 @@ Plugin VST3 de *reverse reverb* / riser pour Cubase (Windows 64 bits), inspiré 
 ## Compilation (Windows x64 depuis Linux, llvm-mingw)
 
 Prérequis : [llvm-mingw](https://github.com/mstorsjo/llvm-mingw), CMake, Ninja, [JUCE 7.0.12](https://github.com/juce-framework/JUCE).
-Indiquez le dossier de llvm-mingw dans la variable d'environnement `LLVM_MINGW`, et placez JUCE dans `../JUCE` (ou passez `-DJUCE_DIR=...`).
+Adaptez `TC` dans `cmake/mingw-toolchain.cmake` et `JUCE_DIR` dans `CMakeLists.txt`.
 
     cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-toolchain.cmake
