@@ -393,15 +393,50 @@ void RessacEditor::paint (Graphics& g)
 {
     g.fillAll (look::bg);
 
-    g.setColour (look::text);
-    g.setFont (Font (24.0f, Font::bold));
-    g.drawText ("RESSAC", 20, 12, 130, 30, Justification::left);
-    g.setColour (look::dim);
-    g.setFont (13.0f);
-    g.drawText ("reverse reverb / riser", 128, 19, 200, 20, Justification::left);
+    // Lueur du bandeau
+    g.setGradientFill (ColourGradient (look::accentB.withAlpha (0.13f), 40.0f, 10.0f, look::bg.withAlpha (0.0f), 420.0f, 10.0f, true));
+    g.fillRect (0, 0, getWidth(), 130);
 
-    g.setColour (look::outline);
-    g.drawHorizontalLine (54, 20.0f, (float) getWidth() - 20.0f);
+    // Logo : trois vagues qui refluent
+    for (int k = 0; k < 3; ++k)
+    {
+        Path w;
+        const float x0 = 20.0f, wid = 30.0f, y = 19.0f + (float) k * 8.0f, amp = 3.2f - (float) k * 0.6f;
+        for (int i = 0; i <= 30; ++i)
+        {
+            const float t = (float) i / 30.0f;
+            const float px = x0 + t * wid, py = y - amp * std::sin (t * MathConstants<float>::twoPi + (float) k * 0.9f);
+            if (i == 0) w.startNewSubPath (px, py); else w.lineTo (px, py);
+        }
+        g.setGradientFill (ColourGradient (look::accentA.withAlpha (1.0f - 0.28f * (float) k), x0, 0.0f,
+                                           look::accentB.withAlpha (1.0f - 0.28f * (float) k), x0 + wid, 0.0f, false));
+        g.strokePath (w, PathStrokeType (2.6f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+
+    // Titre en dégradé, lettres espacées
+    const Font tf = Font (27.0f, Font::bold).withExtraKerningFactor (0.16f);
+    GlyphArrangement ga;
+    ga.addLineOfText (tf, "RESSAC", 62.0f, 37.0f);
+    Path tp; ga.createPath (tp);
+    const auto tb = tp.getBounds();
+    g.setColour (look::accentA.withAlpha (0.18f));                    // halo
+    g.fillPath (tp, AffineTransform::translation (0.0f, 1.5f));
+    g.setGradientFill (ColourGradient (look::text, tb.getX(), tb.getY(), look::accentA, tb.getRight(), tb.getBottom(), false));
+    g.fillPath (tp);
+
+    // Sous-titre
+    const float sx = tb.getRight() + 14.0f;
+    g.setColour (look::outline.brighter (0.3f));
+    g.fillRect (sx, 17.0f, 1.0f, 22.0f);
+    g.setFont (Font (10.5f, Font::bold).withExtraKerningFactor (0.14f));
+    g.setColour (look::accentA.withAlpha (0.85f));
+    g.drawText ("REVERSE REVERB", (int) sx + 12, 15, 160, 13, Justification::left);
+    g.setColour (look::dim);
+    g.drawText ("RISER  /  VST3", (int) sx + 12, 29, 160, 13, Justification::left);
+
+    // Filet dégradé
+    g.setGradientFill (ColourGradient (look::accentA.withAlpha (0.7f), 20.0f, 0.0f, look::outline, (float) getWidth() * 0.5f, 0.0f, false));
+    g.fillRect (20.0f, 54.0f, (float) getWidth() - 40.0f, 1.0f);
 }
 
 void RessacEditor::resized()
@@ -412,7 +447,7 @@ void RessacEditor::resized()
     savePresetButton.setBounds (header.removeFromRight (100));
     header.removeFromRight (8);
     presetBox.setBounds (header.removeFromRight (210));
-    auto modeArea = header.withTrimmedLeft (340);
+    auto modeArea = header.withTrimmedLeft (370);
     voiceButton.setBounds (modeArea.removeFromLeft (90));
     modeArea.removeFromLeft (4);
     instrumentButton.setBounds (modeArea.removeFromLeft (110));
